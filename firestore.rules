@@ -1,0 +1,191 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─── RBAC Helper Functions ──────────────────────────────────────────────────
+    
+    // Fetch user's role from their profile document
+    function getRole() {
+      return request.auth != null && exists(/databases/$(database)/documents/profiles/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role
+        : 'customer';
+    }
+
+    // Support is_admin flag
+    function isAdminLegacy() {
+      return request.auth != null && exists(/databases/$(database)/documents/profiles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.is_admin == true;
+    }
+
+    // Designated administrator emails
+    function isDesignatedAdmin() {
+      return request.auth != null && (
+        request.auth.token.email == 'admin@delightjewellery.com' ||
+        request.auth.token.email == 'delightjewellers@gmail.com' ||
+        request.auth.token.email == 'krishna@delightjewellery.com' ||
+        request.auth.token.email == 'admin@gmail.com'
+      );
+    }
+
+    // Role hierarchies
+    function isSuperAdmin() {
+      return isDesignatedAdmin() || getRole() == 'super_admin';
+    }
+
+    function isAdmin() {
+      return isDesignatedAdmin() || isSuperAdmin() || getRole() == 'admin' || isAdminLegacy();
+    }
+
+    // Managers can manage catalog (products, coupons, categories, banners)
+    function isManager() {
+      return isDesignatedAdmin() || isAdmin() || getRole() == 'manager';
+    }
+
+    // Staff can view order/catalog and update fulfillment status
+    function isStaff() {
+      return isDesignatedAdmin() || isManager() || getRole() == 'staff';
+    }
+
+    // ─── Products ──────────────────────────────────────────────────────────────
+    match /products/{productId} {
+      allow read: if true;
+      allow create, update: if isManager();
+      allow delete: if isAdmin();
+    }
+
+    // ─── Profiles ──────────────────────────────────────────────────────────────
+    match /profiles/{userId} {
+      allow read: if request.auth != null &&
+        (request.auth.uid == userId || isStaff());
+
+      allow create: if request.auth != null && (
+        isDesignatedAdmin() ||
+        (
+          request.auth.uid == userId &&
+          (!('is_admin' in request.resource.data) || request.resource.data.is_admin == false) &&
+          (!('role' in request.resource.data) || request.resource.data.role == 'customer')
+        )
+      );
+
+      allow update: if (request.auth != null &&
+        request.auth.uid == userId &&
+        request.resource.data.is_admin == resource.data.is_admin &&
+        (!('role' in request.resource.data) || request.resource.data.role == resource.data.role)) || isSuperAdmin();
+
+      allow delete: if isSuperAdmin();
+    }
+
+    // ─── Cart Items ────────────────────────────────────────────────────────────
+    match /cart_items/{itemId} {
+      allow read, delete, update: if request.auth != null &&
+        request.auth.uid == resource.data.user_id;
+      allow create: if request.auth != null &&
+        request.auth.uid == request.resource.data.user_id;
+    }
+
+    // ─── Orders ───────────────────────────────────────────────────────────────
+    match /orders/{orderId} {
+      allow read: if isStaff() ||
+        (request.auth != null && (
+          request.auth.uid == resource.data.user_id ||
+          (resource.data.user_id is string && resource.data.user_id.matches('guest_.*'))
+        ));
+
+      allow create: if request.auth != null &&
+        request.auth.uid == request.resource.data.user_id;
+
+      allow update: if isAdmin() ||
+        (isStaff() &&
+         request.resource.data.user_id == resource.data.user_id &&
+         request.resource.data.total_amount == resource.data.total_amount) ||
+        (request.auth != null &&
+         (
+           (request.resource.data.status == 'cancelled' &&
+            resource.data.status == 'confirmed' &&
+            resource.data.user_id == request.auth.uid) ||
+           (request.resource.data.status == 'confirmed' &&
+            request.resource.data.user_id == request.auth.uid &&
+            (resource.data.user_id == request.auth.uid ||
+             (resource.data.user_id is string && resource.data.user_id.matches('guest_.*'))))
+         ));
+
+      allow delete: if isAdmin();
+    }
+
+    // ─── Order Items ──────────────────────────────────────────────────────────
+    match /order_items/{itemId} {
+      allow read: if isStaff() ||
+        (request.auth != null &&
+         get(/databases/$(database)/documents/orders/$(resource.data.order_id)).data.user_id
+           == request.auth.uid);
+
+      allow create: if request.auth != null;
+      allow update, delete: if isAdmin();
+    }
+
+    // ─── Coupons ──────────────────────────────────────────────────────────────
+    match /coupons/{couponId} {
+      allow read: if true;
+      allow create: if isManager();
+      allow update: if isManager() || (
+        request.auth != null &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used_count']) &&
+        request.resource.data.used_count is number &&
+        request.resource.data.used_count >= resource.data.used_count
+      );
+      allow delete: if isAdmin();
+    }
+
+    // ─── Reviews ──────────────────────────────────────────────────────────────
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if request.auth != null &&
+        request.auth.uid == request.resource.data.user_id &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.rating is number &&
+        request.resource.data.rating >= 1 &&
+        request.resource.data.rating <= 5;
+      allow update, delete: if isManager();
+    }
+
+    // ─── Offers, Carousel & Categories ────────────────────────────────────────
+    match /offers/{offerId} {
+      allow read: if true;
+      allow write: if isManager();
+      allow delete: if isAdmin();
+    }
+    match /carousel/{itemId} {
+      allow read: if true;
+      allow write: if isManager();
+      allow delete: if isAdmin();
+    }
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if isManager();
+      allow delete: if isAdmin();
+    }
+
+    // ─── Store Settings ───────────────────────────────────────────────────────
+    match /settings/general {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /settings/private {
+      allow read, write: if isSuperAdmin();
+    }
+
+    // ─── Admin Logs (Audit Trail) ─────────────────────────────────────────────
+    match /admin_logs/{logId} {
+      allow create: if true;
+      allow read: if isStaff();
+      allow update, delete: if false; // Immutable audit log
+    }
+
+    // ─── Admin Push Subscriptions ─────────────────────────────────────────────
+    match /admin_push_subscriptions/{subId} {
+      allow read, write: if isStaff() || isAdmin();
+      allow delete: if isAdmin();
+    }
+  }
+}
+

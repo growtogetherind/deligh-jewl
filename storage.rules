@@ -1,0 +1,30 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Product Images (Stored primarily on Cloudinary; legacy assets public read)
+    match /products/{allPaths=**} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Carousel & Marketing Banners
+    match /carousel/{allPaths=**} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Festive Offers
+    match /offers/{allPaths=**} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Categories
+    match /categories/{allPaths=**} {
+      allow read: if true;
+      allow write: if false;
+    }
+  }
+}
+

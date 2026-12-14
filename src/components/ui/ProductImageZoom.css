@@ -1,0 +1,31 @@
+/* src/components/ui/ProductImageZoom.css */
+.zoom-container {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  cursor: crosshair;
+}
+
+.zoom-lens {
+  position: absolute;
+  pointer-events: none;
+  border: 1.5px solid rgba(194, 163, 112, 0.8);
+  background: rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(1px);
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.zoom-flyout {
+  position: absolute;
+  top: 0;
+  left: 104%;
+  z-index: 50;
+  border-radius: 16px;
+  border: 1px solid rgba(226, 232, 240, 0.8);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+  background-color: white;
+  pointer-events: none;
+}
+

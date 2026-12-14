@@ -1,0 +1,44 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Node modules & build artifacts
+node_modules
+dist
+dist-ssr
+*.local
+
+# Environment & Credentials (CRITICAL - DO NOT REMOVE)
+.env
+.env.*
+!.env.example
+serviceAccountKey.json
+*serviceAccount*.json
+firebase-adminsdk*.json
+
+# Vercel
+.vercel
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Temporary / OS
+Thumbs.db
+
+# Local MCP config & template clone
+mcp_config.json
+ai-website-cloner-template/
+
